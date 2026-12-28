@@ -235,7 +235,8 @@ class GameManager:
             await self._safe_close(old_ws, 4409, "Superseded by new connection")
 
         try:
-            while True:
+            # Leaving or replacing this connection clears its ownership.
+            while player.conn_id == conn_id:
                 raw_text = await websocket.receive_text()
                 await self._handle_raw_message(code, player_id, conn_id, raw_text)
         except WebSocketDisconnect:

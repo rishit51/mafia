@@ -117,7 +117,7 @@ def test_full_game(monkeypatch):
             assert all(p["is_alive"] and not p["revealed_role"] for p in state["players"])
 
 
-def test_capacity_and_host_transfer():
+def test_capacity_and_host_transfer(caplog):
     with TestClient(app) as client, ExitStack() as stack:
         host = join(client, "Host").json()
         code = host["room_code"]
@@ -132,6 +132,7 @@ def test_capacity_and_host_transfer():
         assert len({p["avatar_id"] for p in full["players"]}) == 15
         owner.send_json({"type": "LEAVE_GAME"})
         receive(second, "LOBBY", until=lambda s: s["me"]["is_host"])
+    assert "Unexpected WebSocket error" not in caplog.text
 
 
 def test_empty_ballots_and_departures(monkeypatch):

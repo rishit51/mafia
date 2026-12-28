@@ -66,3 +66,19 @@ This version assumes a trusted group. Player IDs appear in the roster and double
 ```
 
 The integration suite uses FastAPI's test client and independent WebSocket sessions. No external server is required.
+
+### 14-player disconnect tests
+
+Use a dedicated local instance. These checks create real rooms and use normal game timers. With development dependencies installed and Node 20+ available, run from the project directory.
+
+```sh
+export MAFIA_PORT=18371
+docker compose -p mafia-test up -d --build --wait
+.venv/bin/python tests/stress_14.py "$MAFIA_PORT"
+npm install --prefix .venv/js-tests jsdom@24 ws@8
+NODE_PATH="$PWD/.venv/js-tests/node_modules" node tests/reconnect_14.cjs "$MAFIA_PORT"
+docker compose -p mafia-test down
+unset MAFIA_PORT
+```
+
+The Python check runs two independent 14-player rooms for about two minutes. It verifies reconnection after locked actions, votes and role recovery, revoting, host transfer, rematch, Mafia timeout and expired session rejection. The JavaScript check runs the app in 14 separate simulated DOMs, drops every socket twice and checks automatic reconnection. Local timings exclude mobile network delays and OS background suspension.
