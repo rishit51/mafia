@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0d">
+  <title>Mafia — Automated Moderator</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Persistent Top Bar (visible when inside a room) -->
+    <header id="top-bar" class="top-bar hidden" aria-label="Game status bar">
+      <div class="top-bar-row">
+        <button id="btn-copy-room" class="room-pill" type="button" title="Copy invitation link" aria-label="Copy room invitation link">
+          <span class="room-pill-label">ROOM</span>
+          <span id="top-room-code" class="room-pill-code">----</span>
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+        </button>
+
+        <div class="phase-status">
+          <span id="top-phase-label" class="phase-label">Lobby</span>
+          <span id="top-timer" class="phase-timer hidden" aria-live="off">0:00</span>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-role-peek" class="icon-btn hidden" type="button" title="View your private role" aria-label="View your private role">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <button id="btn-mute-top" class="icon-btn" type="button" title="Toggle sound effects" aria-label="Toggle sound effects" aria-pressed="false">
+            <span class="sound-icon-slot"></span>
+          </button>
+          <button id="btn-leave" class="btn-leave" type="button">Leave</button>
+        </div>
+      </div>
+
+      <div id="reconnect-banner" class="reconnect-banner hidden" role="status" aria-live="polite">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span>Reconnecting…</span>
+      </div>
+    </header>
+
+    <!-- Non-blocking Toast Banner -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Viewport -->
+    <main id="main-content" class="main-content">
+      <!-- 1. HOME / AUTO-RESUME SCREEN -->
+      <section id="screen-home" class="screen">
+        <div class="home-topbar">
+          <span class="home-kicker">VOICE CALL COMPANION</span>
+          <button id="btn-mute-home" class="icon-btn" type="button" title="Toggle sound effects" aria-label="Toggle sound effects" aria-pressed="false">
+            <span class="sound-icon-slot"></span>
+          </button>
+        </div>
+
+        <div class="hero-card">
+          <img src="/static/town.svg" alt="Dusk cityscape of the town" class="hero-cityscape">
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-title-wrap">
+            <h1 class="brand-title">MAFIA</h1>
+            <p class="brand-subtitle">Trust no one. Speak carefully.</p>
+          </div>
+        </div>
+
+        <!-- Auto-resume connecting state -->
+        <div id="home-resuming" class="card stack-md hidden">
+          <div class="resuming-header">
+            <span class="spinner" aria-hidden="true"></span>
+            <div>
+              <h2 class="card-title">Resuming Session</h2>
+              <p id="resuming-subtitle" class="muted-text">Reconnecting to your table…</p>
+            </div>
+          </div>
+          <button id="btn-cancel-resume" class="btn btn-secondary" type="button">Cancel &amp; Return Home</button>
+        </div>
+
+        <!-- Conflict prompt when opening ?room=X while in another stored room -->
+        <div id="home-room-conflict" class="card stack-md hidden">
+          <h2 class="card-title">Active Room Found</h2>
+          <p id="conflict-message" class="body-text"></p>
+          <div class="stack-sm">
+            <button id="btn-conflict-switch" class="btn btn-primary" type="button">Leave &amp; Join New Room</button>
+            <button id="btn-conflict-resume" class="btn btn-secondary" type="button">Resume Existing Room</button>
+          </div>
+        </div>
+
+        <!-- Standard Create / Join form -->
+        <form id="home-form" class="card stack-md" novalidate>
+          <div id="invite-banner" class="invite-banner hidden">
+            <span class="invite-badge">INVITATION</span>
+            <span id="invite-banner-text">Joining Room <strong id="invite-room-code"></strong></span>
+          </div>
+
+          <div class="field">
+            <label for="input-player-name" class="field-label">Your Name</label>
+            <input
+              id="input-player-name"
+              class="text-input"
+              type="text"
+              name="player_name"
+              maxlength="20"
+              autocomplete="nickname"
+              placeholder="Enter display name (max 20 chars)"
+              required
+            >
+          </div>
+
+          <div id="manual-code-wrap" class="field hidden">
+            <label for="input-room-code" class="field-label">Room Code</label>
+            <input
+              id="input-room-code"
+              class="text-input text-input-code"
+              type="text"
+              name="room_code"
+              maxlength="4"
+              autocapitalize="characters"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="4-character code (e.g. K7MP)"
+            >
+          </div>
+
+          <div id="home-error" class="inline-alert inline-alert-error hidden" role="alert"></div>
+
+          <button id="btn-home-submit" class="btn btn-primary" type="submit">Create Game</button>
+
+          <div class="home-secondary-links">
+            <button id="btn-toggle-manual-join" class="link-btn" type="button">Join with a room code</button>
+            <button id="btn-switch-to-create" class="link-btn hidden" type="button">Create a new room instead</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. LOBBY SCREEN -->
+      <section id="screen-lobby" class="screen hidden">
+        <div class="card lobby-hero-card">
+          <div class="lobby-code-block">
+            <span class="eyebrow">ROOM CODE</span>
+            <div id="lobby-room-code" class="lobby-code">----</div>
+            <p class="muted-text" id="lobby-occupancy">0 / 15 players</p>
+          </div>
+          <button id="btn-share-invite" class="btn btn-primary" type="button">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span>Share Invite</span>
+          </button>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="section-header">
+            <h2 class="section-title">Role Breakdown</h2>
+            <span class="muted-text small">Randomly assigned on start</span>
+          </div>
+          <p id="lobby-role-summary" class="role-summary-line"></p>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="section-header">
+            <h2 class="section-title">Players</h2>
+            <span id="lobby-connected-count" class="muted-text small"></span>
+          </div>
+          <ul id="lobby-roster" class="player-list"></ul>
+        </div>
+
+        <details class="card rules-details">
+          <summary class="rules-summary">
+            <span>Lobby Rules &amp; Roles</span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </summary>
+          <div class="rules-body">
+            <p><strong>4–15 Players:</strong> Play together over a voice call (Teams). No in-app chat needed.</p>
+            <ul class="rules-list">
+              <li><strong>Mafia (1):</strong> Eliminates one living Town player each night. Wins when Mafia equals or outnumbers Town.</li>
+              <li><strong>Doctor (1):</strong> Protects one living player each night (may protect themselves or repeat targets).</li>
+              <li><strong>Detective (1):</strong> Investigates one other living player each night for a private Mafia/innocent check.</li>
+              <li><strong>Townspeople:</strong> Discuss during the day and vote to eliminate suspects. Town wins when the Mafia is eliminated.</li>
+              <li><strong>Day Voting:</strong> Every morning vote must end in an elimination. Ties or empty ballots trigger a 60s revote.</li>
+              <li><strong>Eliminated Players:</strong> Please mute yourself on Teams and watch as a spectator.</li>
+            </ul>
+          </div>
+        </details>
+
+        <div id="lobby-controls" class="sticky-footer-card">
+          <div id="lobby-host-controls" class="stack-xs hidden">
+            <button id="btn-start-game" class="btn btn-primary" type="button">Start Game</button>
+            <p id="lobby-start-hint" class="helper-text center"></p>
+          </div>
+          <div id="lobby-guest-wait" class="wait-banner hidden">
+            Waiting for Host to start…
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ROLE REVEAL SCREEN -->
+      <section id="screen-role-reveal" class="screen hidden">
+        <div class="phase-intro-header">
+          <span class="eyebrow">PRIVATE ASSIGNMENT</span>
+          <h2 class="serif-heading">Keep Your Screen Hidden</h2>
+        </div>
+
+        <article id="role-reveal-card" class="role-card">
+          <div class="role-card-art-wrap">
+            <img id="role-reveal-img" src="/static/roles/TOWN.svg" alt="" class="role-card-art">
+          </div>
+          <div class="role-card-content">
+            <span id="role-reveal-alignment" class="alignment-pill">Town Alignment</span>
+            <h3 id="role-reveal-name" class="role-card-title">Townsperson</h3>
+            <p id="role-reveal-desc" class="role-card-desc"></p>
+          </div>
+        </article>
+
+        <div class="sticky-footer-card">
+          <button id="btn-ready" class="btn btn-primary" type="button">I'm Ready</button>
+          <div id="ready-waiting" class="wait-banner hidden">
+            <span class="check-badge" aria-hidden="true">&#10003;</span>
+            <span>Waiting for others…</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. INTRO (OPENING DISCUSSION, 30s) -->
+      <section id="screen-intro" class="screen hidden">
+        <div id="intro-scene" class="intro-scene">
+          <img src="/static/town.svg" alt="Town skyline at dusk" class="intro-cityscape">
+          <div class="intro-sky-overlay" aria-hidden="true"></div>
+          <div class="streetlights" aria-hidden="true">
+            <span class="streetlight sl-1"></span>
+            <span class="streetlight sl-2"></span>
+            <span class="streetlight sl-3"></span>
+            <span class="streetlight sl-4"></span>
+            <span class="streetlight sl-5"></span>
+            <span class="streetlight sl-6"></span>
+          </div>
+          <div id="intro-night-title" class="intro-night-title" aria-hidden="true">NIGHT 1</div>
+          <div class="intro-countdown-pill">
+            <span>Night 1 in</span>
+            <strong id="intro-countdown">30s</strong>
+          </div>
+        </div>
+
+        <div class="card intro-prompt-card">
+          <h2 class="serif-heading">Opening Discussion</h2>
+          <p class="intro-prompt-text">Introduce yourself on Teams. Who do you trust?</p>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="section-header">
+            <h3 class="section-title">Players at the Table</h3>
+            <span id="intro-player-count" class="muted-text small"></span>
+          </div>
+          <div id="intro-player-grid" class="intro-grid"></div>
+        </div>
+
+        <div id="log-mount-intro"></div>
+      </section>
+
+      <!-- 5. NIGHT PHASE SCREEN -->
+      <section id="screen-night" class="screen hidden">
+        <div id="night-spectator-banner" class="mute-reminder-banner hidden" role="status">
+          <strong>You have been eliminated.</strong> Please mute yourself on Teams.
+        </div>
+
+        <div class="card night-lights-card">
+          <div class="section-header">
+            <span class="eyebrow">NIGHT ACTIVITY</span>
+            <span class="muted-text small">Status obscures timing</span>
+          </div>
+          <div class="night-lights-row" aria-label="Night role status lights">
+            <div id="light-MAFIA" class="night-light" data-role="MAFIA">
+              <span class="light-bulb" aria-hidden="true"></span>
+              <span class="light-label">Mafia</span>
+            </div>
+            <div id="light-DOCTOR" class="night-light" data-role="DOCTOR">
+              <span class="light-bulb" aria-hidden="true"></span>
+              <span class="light-label">Doctor</span>
+            </div>
+            <div id="light-DETECTIVE" class="night-light" data-role="DETECTIVE">
+              <span class="light-bulb" aria-hidden="true"></span>
+              <span class="light-label">Detective</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Private Detective Result Banner (transient memory only) -->
+        <div id="detective-result-banner" class="detective-banner hidden" role="status" aria-live="polite"></div>
+
+        <!-- Living Active Role UI -->
+        <div id="night-action-panel" class="card stack-md hidden">
+          <div>
+            <span id="night-role-kicker" class="eyebrow">NIGHT ACTION</span>
+            <h2 id="night-action-prompt" class="serif-heading">Choose a target</h2>
+          </div>
+
+          <ul id="night-target-list" class="target-list"></ul>
+
+          <button id="btn-confirm-night" class="btn btn-primary" type="button" disabled>Confirm</button>
+          <div id="night-locked-banner" class="wait-banner hidden">
+            <span class="check-badge" aria-hidden="true">&#10003;</span>
+            <span>Waiting for night to end…</span>
+          </div>
+        </div>
+
+        <!-- Townsperson / Spectator Calm Waiting Screen -->
+        <div id="night-wait-panel" class="card night-calm-card hidden">
+          <div class="moon-emblem" aria-hidden="true">&#9790;</div>
+          <h2 id="night-wait-title" class="serif-heading">Night Has Fallen</h2>
+          <p id="night-wait-message" class="muted-text">Night has fallen. Waiting for actions…</p>
+        </div>
+
+        <div id="log-mount-night"></div>
+      </section>
+
+      <!-- 6. DAY VOTE & REVOTE SCREEN -->
+      <section id="screen-day" class="screen hidden">
+        <div id="day-spectator-banner" class="mute-reminder-banner hidden" role="status">
+          <strong>You’re spectating.</strong> Please mute yourself on Teams.
+        </div>
+
+        <div id="day-outcome-banner" class="card outcome-banner">
+          <span id="day-outcome-kicker" class="eyebrow">DAWN REPORT</span>
+          <p id="day-outcome-message" class="outcome-message"></p>
+          <p id="day-revote-subtext" class="muted-text small hidden">Voting continues until one player is eliminated.</p>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="section-header">
+            <h2 id="day-ballot-title" class="section-title">Cast Your Vote</h2>
+            <span id="day-vote-progress" class="vote-progress-pill">0 / 0 voted</span>
+          </div>
+          <p id="day-ballot-hint" class="muted-text small">Tap a player to vote. You may change your vote until time expires.</p>
+          <ul id="day-candidate-list" class="candidate-list"></ul>
+        </div>
+
+        <div id="day-other-players-card" class="card stack-sm hidden">
+          <h3 class="section-title muted-heading">Other Players</h3>
+          <ul id="day-other-list" class="compact-player-list"></ul>
+        </div>
+
+        <div id="log-mount-day"></div>
+      </section>
+
+      <!-- 7. GAME OVER SCREEN -->
+      <section id="screen-game-over" class="screen hidden">
+        <div id="gameover-banner" class="card gameover-hero">
+          <span class="eyebrow">FINAL VERDICT</span>
+          <h2 id="gameover-winner" class="gameover-title">TOWN WINS</h2>
+          <p id="gameover-reason" class="gameover-reason"></p>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="section-header">
+            <h3 class="section-title">Final Identities</h3>
+            <span class="muted-text small">All roles revealed</span>
+          </div>
+          <ul id="gameover-roster" class="gameover-list"></ul>
+        </div>
+
+        <div class="sticky-footer-card">
+          <button id="btn-play-again" class="btn btn-primary hidden" type="button">Play Again</button>
+          <div id="gameover-guest-wait" class="wait-banner hidden">Waiting for Host to start a new round…</div>
+        </div>
+
+        <div id="log-mount-gameover"></div>
+      </section>
+    </main>
+
+    <!-- Collapsible Public Activity Log Template (moved dynamically into active screen) -->
+    <template id="activity-log-template">
+      <details id="activity-log-details" class="card log-details">
+        <summary class="log-summary">
+          <div class="log-summary-left">
+            <span class="log-title">Activity Log</span>
+            <span id="activity-log-count" class="count-badge">0</span>
+          </div>
+          <span id="activity-log-latest" class="log-latest-preview">No events yet</span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </summary>
+        <ul id="activity-log-list" class="log-list"></ul>
+      </details>
+    </template>
+
+    <!-- Private Role Reminder Modal (hidden by default) -->
+    <div id="modal-role-peek" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="peek-role-title">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <span class="eyebrow">PRIVATE REMINDER</span>
+          <button id="btn-close-role-peek" class="icon-btn" type="button" aria-label="Close role reminder">&times;</button>
+        </div>
+        <article id="peek-role-card" class="role-card role-card-compact">
+          <div class="role-card-art-wrap">
+            <img id="peek-role-img" src="/static/roles/TOWN.svg" alt="" class="role-card-art">
+          </div>
+          <div class="role-card-content">
+            <span id="peek-role-alignment" class="alignment-pill">Town Alignment</span>
+            <h3 id="peek-role-title" class="role-card-title">Townsperson</h3>
+            <p id="peek-role-desc" class="role-card-desc"></p>
+          </div>
+        </article>
+        <button id="btn-hide-role-peek" class="btn btn-secondary" type="button">Hide Role</button>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal (Leave / Kick) -->
+    <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="modal-sheet stack-md">
+        <h2 id="confirm-title" class="serif-heading">Confirm Action</h2>
+        <p id="confirm-message" class="body-text"></p>
+        <div class="modal-actions">
+          <button id="btn-confirm-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="btn-confirm-ok" class="btn btn-primary" type="button">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

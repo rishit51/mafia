@@ -1,0 +1,12 @@
+services:
+  mafia:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${MAFIA_BIND:-127.0.0.1}:${MAFIA_PORT:-8000}:8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: local

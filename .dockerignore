@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!main.py
+!models.py
+!game_manager.py
+!static/
+!static/**
